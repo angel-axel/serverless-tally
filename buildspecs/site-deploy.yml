@@ -3,6 +3,7 @@ version: 0.2
 env:
   variables:
     SITE_DIR: "site"
+    ORDERS_CONFIG_PARAMETER: "/tally/orders-page/config"
 
 phases:
   pre_build:
@@ -10,9 +11,28 @@ phases:
       - test -n "${BUCKET_NAME}" || { echo "BUCKET_NAME is not set"; exit 1; }
       - test -n "${DISTRIBUTION_ID}" || { echo "DISTRIBUTION_ID is not set"; exit 1; }
 
-      - test -f "${SITE_DIR}/index.html" || { echo "${SITE_DIR}/index.html not found"; exit 1; }
+      - |
+        if [ ! -f "${SITE_DIR}/index.html" ]; then
+          echo "${SITE_DIR}/index.html not found in $(pwd). Source contents:"
+          ls -la
+          ls -la "${SITE_DIR}" 2>/dev/null || echo "${SITE_DIR} does not exist"
+          exit 1
+        fi
 
       - aws s3api head-bucket --bucket "${BUCKET_NAME}"
+
+      - |
+        if [ -d "${SITE_DIR}/orders" ]; then
+          CONFIG=$(aws ssm get-parameter --name "${ORDERS_CONFIG_PARAMETER}" --query "Parameter.Value" --output text) || {
+            echo "SSM parameter ${ORDERS_CONFIG_PARAMETER} not found; apply the infrastructure first"
+            exit 1
+          }
+          printf '%s' "${CONFIG}" | python3 -c "import json, sys; json.load(sys.stdin)" || {
+            echo "SSM parameter ${ORDERS_CONFIG_PARAMETER} is not valid JSON"
+            exit 1
+          }
+          printf 'window.ORDERS_CONFIG = Object.freeze(%s);\n' "${CONFIG}" > "${SITE_DIR}/orders/config.js"
+        fi
 
       - |
         ENABLED=$(aws cloudfront get-distribution --id "${DISTRIBUTION_ID}" --query "Distribution.DistributionConfig.Enabled" --output text)

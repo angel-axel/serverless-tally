@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Purchase orders</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Purchase orders</h1>
+    <div class="bar-actions">
+      <button id="refresh" type="button" hidden>Refresh</button>
+      <button id="sign-out" type="button" hidden>Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="signed-out" hidden>
+      <p>Sign in to see the purchase orders and the status of their invoices.</p>
+      <button id="sign-in" type="button" class="primary">Sign in</button>
+    </section>
+
+    <p id="message" class="message" role="status" hidden></p>
+
+    <section id="content" hidden>
+      <div id="summary" class="summary"></div>
+      <p id="truncated" class="message warning" hidden>
+        There are more records than this page loads at once; only the first ones are shown.
+      </p>
+      <h2>Orders</h2>
+      <div id="orders"></div>
+      <h2>Invoices without an order</h2>
+      <p class="muted">Invoices still being processed, or sent to review before the agent proposed an order.</p>
+      <div id="unlinked"></div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

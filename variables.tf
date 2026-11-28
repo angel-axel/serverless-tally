@@ -187,7 +187,7 @@ variable "decision_price_tolerance" {
 }
 
 variable "max_auto_match_total" {
-  description = "Invoices with a total at or above this amount (MXN) always go to needs_review. The gatekeeper checks the total the supplier declares, before the guardrail and the agent; the decision Lambda checks it again on the verified total."
+  description = "Invoices whose amount (the larger of SubTotal and Total, in MXN) is at or above this value always go to needs_review. The gatekeeper checks the amounts the supplier declares, before the guardrail and the agent; the decision Lambda checks again after verifying them against the lines."
   type        = string
   default     = "10000"
 
@@ -326,3 +326,111 @@ variable "review_sender_local_part" {
   default     = "review"
 }
 
+
+variable "cognito_user_pool_name" {
+  description = "Name of the Cognito user pool for the people who may open the orders page. Users are created by an administrator; there is no self sign-up."
+  type        = string
+  default     = "tally-users"
+}
+
+variable "cognito_domain_prefix" {
+  description = "Prefix of the Cognito sign-in domain. The account ID is appended to keep it globally unique. It may not contain 'aws', 'amazon' or 'cognito'."
+  type        = string
+  default     = "tally-orders"
+
+  validation {
+    condition     = can(regex("^[a-z0-9](?:[a-z0-9-]{0,40}[a-z0-9])?$", var.cognito_domain_prefix)) && !can(regex("aws|amazon|cognito", var.cognito_domain_prefix))
+    error_message = "The prefix must use lowercase letters, digits and hyphens, and may not contain aws, amazon or cognito."
+  }
+}
+
+variable "cognito_password_minimum_length" {
+  description = "Minimum password length for users of the orders page."
+  type        = number
+  default     = 12
+
+  validation {
+    condition     = var.cognito_password_minimum_length >= 8 && var.cognito_password_minimum_length <= 99
+    error_message = "The minimum password length must be between 8 and 99."
+  }
+}
+
+variable "orders_client_name" {
+  description = "Name of the Cognito app client used by the orders page. It is a public client with no secret, using the authorization code flow with PKCE."
+  type        = string
+  default     = "tally-orders-web"
+}
+
+variable "orders_token_validity_minutes" {
+  description = "Minutes an access or ID token for the orders page stays valid."
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = var.orders_token_validity_minutes >= 5 && var.orders_token_validity_minutes <= 1440
+    error_message = "Token validity must be between 5 and 1440 minutes."
+  }
+}
+
+variable "orders_api_name" {
+  description = "Name of the HTTP API that serves the orders page."
+  type        = string
+  default     = "tally-orders-api"
+}
+
+variable "orders_api_function_name" {
+  description = "Name of the read-only Lambda function that lists purchase orders and the status of their invoices."
+  type        = string
+  default     = "tally-orders-api"
+}
+
+variable "orders_api_log_retention_days" {
+  description = "Days to keep the orders API logs (Lambda and API access logs) in CloudWatch."
+  type        = number
+  default     = 14
+}
+
+variable "orders_api_max_items" {
+  description = "Most items the orders API reads from each table in one request. The page says so when the limit is reached."
+  type        = number
+  default     = 1000
+
+  validation {
+    condition     = var.orders_api_max_items >= 1 && var.orders_api_max_items <= 10000
+    error_message = "The limit must be between 1 and 10000."
+  }
+}
+
+variable "orders_api_throttling_burst_limit" {
+  description = "Burst limit of requests for the orders API."
+  type        = number
+  default     = 10
+}
+
+variable "orders_api_throttling_rate_limit" {
+  description = "Steady requests per second allowed on the orders API."
+  type        = number
+  default     = 5
+}
+
+variable "orders_page_path" {
+  description = "Folder of the site (inside the site directory) that holds the orders page, without slashes. Used for the sign-in callback URL."
+  type        = string
+  default     = "orders"
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]+$", var.orders_page_path))
+    error_message = "The path must use lowercase letters, digits and hyphens, without slashes."
+  }
+}
+
+variable "orders_page_config_parameter_name" {
+  description = "SSM parameter with the orders page settings (sign-in domain, client ID, API URL). The site build reads it to write the page config.js before syncing the site to S3."
+  type        = string
+  default     = "/tally/orders-page/config"
+
+  validation {
+    condition     = can(regex("^/tally/[A-Za-z0-9_./-]+$", var.orders_page_config_parameter_name))
+    error_message = "The parameter name must start with '/tally/'."
+  }
+}

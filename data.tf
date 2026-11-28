@@ -784,3 +784,65 @@ data "archive_file" "review_notifier_lambda_code" {
     "README.md",
   ]
 }
+
+data "aws_iam_policy_document" "orders_api_lambda_policy" {
+  statement {
+    sid       = "ReadPurchaseOrders"
+    effect    = "Allow"
+    actions   = ["dynamodb:Scan"]
+    resources = [aws_dynamodb_table.purchase_orders_dynamodb_table.arn]
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "dynamodb:Attributes"
+      values   = ["supplier_rfc", "order_id", "status", "currency", "created_at", "lines", "invoiced_quantities"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "dynamodb:Select"
+      values   = ["SPECIFIC_ATTRIBUTES"]
+    }
+  }
+
+  statement {
+    sid       = "ReadInvoiceStatus"
+    effect    = "Allow"
+    actions   = ["dynamodb:Scan"]
+    resources = [aws_dynamodb_table.invoices_dynamodb_table.arn]
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "dynamodb:Attributes"
+      values   = ["uuid", "issuer_rfc", "status", "total", "received_at", "decided_at", "decision_reasons", "match_proposal"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "dynamodb:Select"
+      values   = ["SPECIFIC_ATTRIBUTES"]
+    }
+  }
+
+  statement {
+    sid       = "WriteLogs"
+    effect    = "Allow"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.cloudwatch_log_group_orders_api_lambda.arn}:*"]
+  }
+}
+
+data "archive_file" "orders_api_lambda_code" {
+  type        = "zip"
+  source_dir  = "${path.module}/lambdas/orders_api"
+  output_path = "${path.module}/dist/lambdas/orders_api.zip"
+
+  excludes = [
+    "__pycache__",
+    "**/__pycache__/**",
+    "**/*.pyc",
+    "tests",
+    "tests/**",
+    "README.md",
+  ]
+}

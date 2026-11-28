@@ -27,6 +27,8 @@ locals {
 
   mail_from_domain = "${var.ses_mail_from_subdomain}.${local.domain}"
 
+  orders_page_url = "https://${local.domain}/${var.orders_page_path}/index.html"
+
   invoice_matcher_model_ids = distinct([
     for model in data.aws_bedrock_foundation_models.text_models.model_summaries :
     model.model_id if model.model_name == var.invoice_matcher_model_name && length(split(":", model.model_id)) <= 2
@@ -1141,4 +1143,196 @@ resource "aws_lambda_function_event_invoke_config" "lambda_function_event_invoke
   }
 
   depends_on = [aws_iam_role_policy.iam_role_policy_review_notifier_lambda]
+}
+
+resource "aws_cognito_user_pool" "cognito_user_pool" {
+  name                     = var.cognito_user_pool_name
+  username_attributes      = ["email"]
+  auto_verified_attributes = ["email"]
+  deletion_protection      = "ACTIVE"
+  mfa_configuration        = "OPTIONAL"
+
+  software_token_mfa_configuration {
+    enabled = true
+  }
+
+  admin_create_user_config {
+    allow_admin_create_user_only = true
+  }
+
+  password_policy {
+    minimum_length                   = var.cognito_password_minimum_length
+    require_lowercase                = true
+    require_uppercase                = true
+    require_numbers                  = true
+    require_symbols                  = true
+    temporary_password_validity_days = 3
+  }
+
+  account_recovery_setting {
+    recovery_mechanism {
+      name     = "verified_email"
+      priority = 1
+    }
+  }
+}
+
+resource "aws_cognito_user_pool_domain" "cognito_user_pool_domain" {
+  domain                = "${var.cognito_domain_prefix}-${data.aws_caller_identity.caller_identity.account_id}"
+  user_pool_id          = aws_cognito_user_pool.cognito_user_pool.id
+  managed_login_version = 1
+}
+
+resource "aws_cognito_user_pool_client" "cognito_user_pool_client_orders" {
+  name                                 = var.orders_client_name
+  user_pool_id                         = aws_cognito_user_pool.cognito_user_pool.id
+  generate_secret                      = false
+  allowed_oauth_flows_user_pool_client = true
+  allowed_oauth_flows                  = ["code"]
+  allowed_oauth_scopes                 = ["openid", "email"]
+  callback_urls                        = [local.orders_page_url]
+  logout_urls                          = [local.orders_page_url]
+  supported_identity_providers         = ["COGNITO"]
+  explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH"]
+  prevent_user_existence_errors        = "ENABLED"
+  enable_token_revocation              = true
+  access_token_validity                = var.orders_token_validity_minutes
+  id_token_validity                    = var.orders_token_validity_minutes
+  refresh_token_validity               = 1
+
+  token_validity_units {
+    access_token  = "minutes"
+    id_token      = "minutes"
+    refresh_token = "days"
+  }
+}
+
+resource "aws_cloudwatch_log_group" "cloudwatch_log_group_orders_api_lambda" {
+  name              = "/aws/lambda/${var.orders_api_function_name}"
+  retention_in_days = var.orders_api_log_retention_days
+}
+
+resource "aws_iam_role" "iam_role_orders_api_lambda" {
+  name               = "${var.orders_api_function_name}-role"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role_policy.json
+}
+
+resource "aws_iam_role_policy" "iam_role_policy_orders_api_lambda" {
+  name   = "${var.orders_api_function_name}-permissions"
+  role   = aws_iam_role.iam_role_orders_api_lambda.id
+  policy = data.aws_iam_policy_document.orders_api_lambda_policy.json
+}
+
+resource "aws_lambda_function" "lambda_function_orders_api" {
+  function_name    = var.orders_api_function_name
+  role             = aws_iam_role.iam_role_orders_api_lambda.arn
+  runtime          = "python3.13"
+  handler          = "handler.handler"
+  filename         = data.archive_file.orders_api_lambda_code.output_path
+  source_code_hash = data.archive_file.orders_api_lambda_code.output_base64sha256
+  memory_size      = 256
+  timeout          = 15
+
+  environment {
+    variables = {
+      INVOICES_TABLE        = aws_dynamodb_table.invoices_dynamodb_table.name
+      PURCHASE_ORDERS_TABLE = aws_dynamodb_table.purchase_orders_dynamodb_table.name
+      MAX_ITEMS             = tostring(var.orders_api_max_items)
+    }
+  }
+
+  depends_on = [
+    aws_cloudwatch_log_group.cloudwatch_log_group_orders_api_lambda,
+    aws_iam_role_policy.iam_role_policy_orders_api_lambda,
+  ]
+}
+
+resource "aws_apigatewayv2_api" "apigatewayv2_api_orders" {
+  name          = var.orders_api_name
+  protocol_type = "HTTP"
+
+  cors_configuration {
+    allow_origins = ["https://${local.domain}"]
+    allow_methods = ["GET"]
+    allow_headers = ["authorization"]
+    max_age       = 3600
+  }
+}
+
+resource "aws_apigatewayv2_authorizer" "apigatewayv2_authorizer_cognito" {
+  api_id           = aws_apigatewayv2_api.apigatewayv2_api_orders.id
+  authorizer_type  = "JWT"
+  identity_sources = ["$request.header.Authorization"]
+  name             = "cognito"
+
+  jwt_configuration {
+    audience = [aws_cognito_user_pool_client.cognito_user_pool_client_orders.id]
+    issuer   = "https://${aws_cognito_user_pool.cognito_user_pool.endpoint}"
+  }
+}
+
+resource "aws_apigatewayv2_integration" "apigatewayv2_integration_orders_api_lambda" {
+  api_id                 = aws_apigatewayv2_api.apigatewayv2_api_orders.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.lambda_function_orders_api.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "apigatewayv2_route_get_orders" {
+  api_id             = aws_apigatewayv2_api.apigatewayv2_api_orders.id
+  route_key          = "GET /orders"
+  target             = "integrations/${aws_apigatewayv2_integration.apigatewayv2_integration_orders_api_lambda.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.apigatewayv2_authorizer_cognito.id
+}
+
+resource "aws_cloudwatch_log_group" "cloudwatch_log_group_orders_api_access" {
+  name              = "/aws/apigateway/${var.orders_api_name}"
+  retention_in_days = var.orders_api_log_retention_days
+}
+
+resource "aws_apigatewayv2_stage" "apigatewayv2_stage_orders_default" {
+  api_id      = aws_apigatewayv2_api.apigatewayv2_api_orders.id
+  name        = "$default"
+  auto_deploy = true
+
+  default_route_settings {
+    throttling_burst_limit = var.orders_api_throttling_burst_limit
+    throttling_rate_limit  = var.orders_api_throttling_rate_limit
+  }
+
+  access_log_settings {
+    destination_arn = aws_cloudwatch_log_group.cloudwatch_log_group_orders_api_access.arn
+    format = jsonencode({
+      requestId          = "$context.requestId"
+      requestTime        = "$context.requestTime"
+      routeKey           = "$context.routeKey"
+      status             = "$context.status"
+      sourceIp           = "$context.identity.sourceIp"
+      userSub            = "$context.authorizer.claims.sub"
+      authorizerError    = "$context.authorizer.error"
+      integrationLatency = "$context.integrationLatency"
+    })
+  }
+}
+
+resource "aws_lambda_permission" "lambda_permission_orders_api_apigateway_invoke" {
+  statement_id  = "AllowOrdersApiGetOrders"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.lambda_function_orders_api.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.apigatewayv2_api_orders.execution_arn}/*/GET/orders"
+}
+
+resource "aws_ssm_parameter" "ssm_parameter_orders_page_config" {
+  name        = var.orders_page_config_parameter_name
+  description = "Sign-in and API settings the site build writes into the orders page config.js"
+  type        = "String"
+  value = jsonencode({
+    authDomain  = "https://${aws_cognito_user_pool_domain.cognito_user_pool_domain.domain}.auth.${data.aws_region.region.region}.amazoncognito.com"
+    clientId    = aws_cognito_user_pool_client.cognito_user_pool_client_orders.id
+    apiUrl      = aws_apigatewayv2_api.apigatewayv2_api_orders.api_endpoint
+    redirectUri = local.orders_page_url
+    logoutUri   = local.orders_page_url
+  })
 }

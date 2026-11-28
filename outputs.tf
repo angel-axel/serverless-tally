@@ -47,3 +47,27 @@ output "failed_events_queue_url" {
   value       = aws_sqs_queue.sqs_queue_failed_events.url
 }
 
+output "orders_page_url" {
+  description = "URL of the orders page."
+  value       = local.orders_page_url
+}
+
+output "orders_api_url" {
+  description = "Base URL of the HTTP API that serves the orders page."
+  value       = aws_apigatewayv2_api.apigatewayv2_api_orders.api_endpoint
+}
+
+output "orders_api_function_name" {
+  description = "Name of the orders API Lambda function, useful to find its logs in CloudWatch."
+  value       = aws_lambda_function.lambda_function_orders_api.function_name
+}
+
+output "cognito_user_pool_id" {
+  description = "ID of the Cognito user pool, needed to create the users of the orders page."
+  value       = aws_cognito_user_pool.cognito_user_pool.id
+}
+
+output "orders_page_config_parameter_name" {
+  description = "SSM parameter the site build reads to write the orders page config.js."
+  value       = aws_ssm_parameter.ssm_parameter_orders_page_config.name
+}
