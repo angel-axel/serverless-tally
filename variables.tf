@@ -344,6 +344,17 @@ variable "cognito_domain_prefix" {
   }
 }
 
+variable "cognito_user_pool_tier" {
+  description = "Feature plan of the Cognito user pool. Managed login pages need ESSENTIALS or PLUS; LITE only has the classic hosted UI."
+  type        = string
+  default     = "ESSENTIALS"
+
+  validation {
+    condition     = contains(["ESSENTIALS", "PLUS"], var.cognito_user_pool_tier)
+    error_message = "The tier must be ESSENTIALS or PLUS, because the sign-in pages use managed login."
+  }
+}
+
 variable "cognito_password_minimum_length" {
   description = "Minimum password length for users of the orders page."
   type        = number

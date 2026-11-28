@@ -1151,6 +1151,7 @@ resource "aws_cognito_user_pool" "cognito_user_pool" {
   auto_verified_attributes = ["email"]
   deletion_protection      = "ACTIVE"
   mfa_configuration        = "OPTIONAL"
+  user_pool_tier           = var.cognito_user_pool_tier
 
   software_token_mfa_configuration {
     enabled = true
@@ -1180,7 +1181,7 @@ resource "aws_cognito_user_pool" "cognito_user_pool" {
 resource "aws_cognito_user_pool_domain" "cognito_user_pool_domain" {
   domain                = "${var.cognito_domain_prefix}-${data.aws_caller_identity.caller_identity.account_id}"
   user_pool_id          = aws_cognito_user_pool.cognito_user_pool.id
-  managed_login_version = 1
+  managed_login_version = 2
 }
 
 resource "aws_cognito_user_pool_client" "cognito_user_pool_client_orders" {
@@ -1205,6 +1206,12 @@ resource "aws_cognito_user_pool_client" "cognito_user_pool_client_orders" {
     id_token      = "minutes"
     refresh_token = "days"
   }
+}
+
+resource "aws_cognito_managed_login_branding" "cognito_managed_login_branding_orders" {
+  user_pool_id                = aws_cognito_user_pool.cognito_user_pool.id
+  client_id                   = aws_cognito_user_pool_client.cognito_user_pool_client_orders.id
+  use_cognito_provided_values = true
 }
 
 resource "aws_cloudwatch_log_group" "cloudwatch_log_group_orders_api_lambda" {
