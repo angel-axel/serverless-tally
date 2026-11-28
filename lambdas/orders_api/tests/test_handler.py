@@ -107,20 +107,22 @@ class OrdersApiTest(unittest.TestCase):
         linked = body["orders"][0]["invoices"]
         self.assertEqual([item["uuid"] for item in linked], ["B", "A"])
         self.assertEqual(linked[0]["reasons"], ["The invoice withholds 650.00 in taxes."])
-        self.assertEqual(body["invoices_without_order"], [])
+        self.assertNotIn("invoices_without_order", body)
 
     def test_invoice_from_another_supplier_is_not_linked_to_an_order_with_the_same_id(self):
         self.orders.put_item(Item=order("OC-1", rfc="IIA040805DZ4"))
         self.invoices.put_item(Item=invoice("A", "needs_review", "OC-1"))
         _, body, _ = self.call()
         self.assertEqual(body["orders"][0]["invoices"], [])
-        self.assertEqual([item["uuid"] for item in body["invoices_without_order"]], ["A"])
 
-    def test_invoices_without_a_proposal_are_listed_apart(self):
-        self.invoices.put_item(Item=invoice("A", "needs_review"))
-        self.invoices.put_item(Item=invoice("B", "received", received_at="2026-11-26T00:00:00+00:00"))
+    def test_invoices_without_an_order_are_left_out(self):
+        self.orders.put_item(Item=order("OC-1"))
+        self.invoices.put_item(Item=invoice("NO-PROPOSAL-UUID", "needs_review"))
+        self.invoices.put_item(Item=invoice("UNKNOWN-ORDER-UUID", "needs_review", "OC-404"))
         _, body, _ = self.call()
-        self.assertEqual([item["uuid"] for item in body["invoices_without_order"]], ["B", "A"])
+        self.assertEqual(body["orders"][0]["invoices"], [])
+        self.assertNotIn("NO-PROPOSAL-UUID", json.dumps(body))
+        self.assertNotIn("UNKNOWN-ORDER-UUID", json.dumps(body))
 
     def test_agent_notes_and_supplier_text_are_never_returned(self):
         self.orders.put_item(Item=order("OC-1"))

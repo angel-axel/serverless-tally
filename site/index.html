@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#ffffff">
   <title>Purchase orders</title>
   <style>
     :root {
@@ -13,6 +14,7 @@
       --surface: #ffffff;
       --page: #f5f7fa;
       --accent: #2563eb;
+      --accent-dark: #1d4ed8;
       --ok-bg: #e3f9e5;
       --ok-ink: #1f6f30;
       --review-bg: #fff3c4;
@@ -24,6 +26,7 @@
     }
 
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
 
     body {
       margin: 0;
@@ -32,108 +35,67 @@
       line-height: 1.5;
       color: var(--ink);
       background: var(--page);
+      -webkit-text-size-adjust: 100%;
     }
-
-    .bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 14px 24px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--line);
-    }
-
-    .bar h1 { margin: 0; font-size: 18px; }
-    .bar-actions { display: flex; align-items: center; gap: 8px; }
-
-    main { max-width: 1080px; margin: 0 auto; padding: 24px; }
-    h2 { font-size: 16px; margin: 32px 0 8px; }
 
     button {
       font: inherit;
-      padding: 6px 14px;
+      padding: 7px 14px;
       border: 1px solid var(--line);
-      border-radius: 6px;
+      border-radius: 8px;
       background: var(--surface);
       color: var(--ink);
       cursor: pointer;
     }
 
-    button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    button:focus-visible { outline: 3px solid #bfd3fe; outline-offset: 2px; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 600; }
+    button.primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
 
     .muted { color: var(--muted); }
 
-    .message {
-      padding: 10px 14px;
-      border-radius: 6px;
-      background: var(--surface);
-      border: 1px solid var(--line);
+    /* Views: only one of loading, login and app is visible at a time. */
+    body[data-view="loading"] #login-view,
+    body[data-view="loading"] #app-view,
+    body[data-view="login"] #loading-view,
+    body[data-view="login"] #app-view,
+    body[data-view="app"] #loading-view,
+    body[data-view="app"] #login-view { display: none; }
+
+    body[data-view="login"],
+    body[data-view="loading"] { background: linear-gradient(160deg, #eef3ff 0%, #f5f7fa 45%, #f5f7fa 100%); }
+
+    /* Loading */
+    .loading {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      color: var(--muted);
     }
 
-    .message.warning { background: var(--review-bg); border-color: #f5d77a; color: var(--review-ink); }
-    .message.error { background: #fde8e8; border-color: #f5b5b5; color: #8a1c1c; }
-
-    .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-
-    .tile {
-      padding: 12px 14px;
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 8px;
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 3px solid #d6e2fb;
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
     }
 
-    .tile .value { font-size: 22px; font-weight: 600; }
-    .tile .label { color: var(--muted); font-size: 13px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
 
-    .card {
-      margin: 12px 0;
-      padding: 16px;
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-    }
-
-    .card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
-    .card-head .id { font-weight: 600; font-size: 16px; }
-
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
-    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-    th { color: var(--muted); font-weight: 500; }
-    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-
-    .badge {
-      display: inline-block;
-      padding: 1px 8px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      background: var(--closed-bg);
-      color: var(--closed-ink);
-    }
-
-    .badge.matched, .badge.open { background: var(--ok-bg); color: var(--ok-ink); }
-    .badge.needs_review { background: var(--review-bg); color: var(--review-ink); }
-    .badge.received, .badge.match_proposed { background: var(--wait-bg); color: var(--wait-ink); }
-
-    .invoices { margin-top: 12px; }
-    .invoice { padding: 8px 0; border-top: 1px dashed var(--line); }
-    .invoice:first-child { border-top: 0; }
-    .invoice .uuid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
-    .reasons { margin: 4px 0 0; padding-left: 18px; color: var(--review-ink); font-size: 13px; }
-    .empty { color: var(--muted); font-style: italic; }
-
-    body.signed-out-mode { background: linear-gradient(160deg, #eef3ff 0%, #f5f7fa 45%, #f5f7fa 100%); }
-    body.signed-out-mode .bar { display: none; }
-    body.signed-out-mode main { max-width: none; padding: 0; }
-    body.signed-out-mode .message { max-width: 420px; margin: 24px auto 0; }
-
+    /* Login */
     .login {
       min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 32px 16px;
+      padding: 24px 16px;
     }
 
     .login-card {
@@ -146,9 +108,11 @@
       box-shadow: 0 12px 32px rgba(31, 41, 51, 0.08);
     }
 
-    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; }
-    .brand-mark { width: 36px; height: 36px; }
-    .brand-name { font-size: 18px; font-weight: 700; letter-spacing: 0.2px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark { width: 32px; height: 32px; flex: none; }
+    .brand-name { font-size: 17px; font-weight: 700; }
+    .login .brand { margin-bottom: 28px; }
+    .login .brand-mark { width: 36px; height: 36px; }
 
     .login-title { margin: 0 0 8px; font-size: 24px; line-height: 1.25; }
     .login-lead { margin: 0 0 24px; color: var(--muted); }
@@ -159,15 +123,10 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 11px 16px;
-      font-weight: 600;
-      border-radius: 8px;
-      transition: background-color 0.15s ease;
+      padding: 12px 16px;
     }
 
     .login-button svg { width: 16px; height: 16px; }
-    .login-button:hover { background: #1d4ed8; border-color: #1d4ed8; }
-    .login-button:focus-visible { outline: 3px solid #bfd3fe; outline-offset: 2px; }
 
     .login-points { list-style: none; margin: 24px 0 0; padding: 20px 0 0; border-top: 1px solid var(--line); }
     .login-points li { position: relative; padding-left: 26px; margin: 0 0 10px; font-size: 14px; }
@@ -183,57 +142,278 @@
     }
 
     .login-note { margin: 16px 0 0; font-size: 13px; color: var(--muted); }
+
+    /* App */
+    .bar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 24px;
+      padding-top: max(12px, env(safe-area-inset-top));
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .bar-actions { display: flex; gap: 8px; }
+
+    main { max-width: 1080px; margin: 0 auto; padding: 24px; }
+
+    .message {
+      margin: 0 0 16px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+
+    .message.warning { background: var(--review-bg); border-color: #f5d77a; color: var(--review-ink); }
+    .message.error { background: #fde8e8; border-color: #f5b5b5; color: #8a1c1c; }
+    .login-card .message { margin: 0 0 20px; }
+
+    .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+
+    .tile { padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+    .tile .value { font-size: 22px; font-weight: 600; line-height: 1.2; }
+    .tile .label { color: var(--muted); font-size: 13px; }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin: 24px 0 16px;
+      padding: 4px;
+      background: #e9edf2;
+      border-radius: 10px;
+    }
+
+    .tab {
+      flex: 1;
+      padding: 8px 12px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .tab[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(31, 41, 51, 0.12); }
+    .tab .count { margin-left: 6px; padding: 0 7px; border-radius: 999px; background: var(--closed-bg); font-size: 12px; }
+
+    .panel-intro { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+
+    .card {
+      margin: 0 0 12px;
+      padding: 16px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+    }
+
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+    .card-head .id { font-weight: 700; font-size: 16px; }
+    .card-meta { margin-top: 2px; color: var(--muted); font-size: 13px; }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 500; font-size: 13px; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    td .unit { color: var(--muted); }
+
+    .badge {
+      display: inline-block;
+      padding: 1px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      background: var(--closed-bg);
+      color: var(--closed-ink);
+    }
+
+    .badge.matched, .badge.open { background: var(--ok-bg); color: var(--ok-ink); }
+    .badge.needs_review { background: var(--review-bg); color: var(--review-ink); }
+    .badge.received, .badge.match_proposed { background: var(--wait-bg); color: var(--wait-ink); }
+
+    .invoices { margin-top: 14px; }
+    .invoices-title { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+    .invoice { padding: 10px 0; border-top: 1px dashed var(--line); }
+    .invoice:first-of-type { border-top: 0; }
+    .card > .invoices:first-child { margin-top: 0; }
+    .card > .invoices:first-child .invoice:first-of-type { padding-top: 0; }
+    .card > .invoices:first-child .invoice:last-child { padding-bottom: 0; }
+    .invoice-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+    .uuid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; word-break: break-all; }
+    .reasons { margin: 6px 0 0; padding-left: 18px; color: var(--review-ink); font-size: 13px; }
+    .empty { color: var(--muted); font-style: italic; margin: 8px 0; }
+
+    /* New order form */
+    .form-card { padding: 20px; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 14px; }
+    .field label, .lines-head { font-size: 13px; font-weight: 600; }
+    .field .hint { font-size: 12px; color: var(--muted); }
+    input {
+      font: inherit;
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid #cbd2d9;
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--ink);
+    }
+    input:focus { outline: 3px solid #bfd3fe; outline-offset: 0; border-color: var(--accent); }
+    input[aria-invalid="true"] { border-color: #d64545; }
+    .order-lines { margin: 6px 0 0; }
+    .order-line {
+      display: grid;
+      grid-template-columns: minmax(0, 3fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) auto;
+      gap: 8px;
+      align-items: end;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .order-line .field { margin: 0; }
+    .order-line .field label { font-weight: 500; color: var(--muted); font-size: 12px; }
+    .remove-line { padding: 8px 10px; color: #8a1c1c; }
+    .form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+    .form-total { font-size: 15px; }
+    .form-total strong { font-variant-numeric: tabular-nums; }
+
+    /* Phones */
+    @media (max-width: 640px) {
+      body { font-size: 14px; }
+      .bar { padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top)); }
+      .bar .brand-name { font-size: 16px; }
+      .bar-actions button { padding: 6px 10px; font-size: 13px; }
+      main { padding: 16px 12px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+      .summary { gap: 8px; }
+      .tile { padding: 10px 12px; }
+      .tile .value { font-size: 20px; }
+      .tabs { position: sticky; top: 57px; z-index: 5; margin: 16px 0 12px; }
+      .tab { padding: 8px 6px; font-size: 13px; }
+      .card { padding: 14px; }
+      .login-card { padding: 28px 22px 22px; }
+      .tile .value { font-size: 18px; }
+      .tile .label { font-size: 12px; }
+      .field-row { grid-template-columns: 1fr; gap: 0; }
+      .order-line { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .order-line .desc-field { grid-column: 1 / -1; }
+      .order-line .remove-line { grid-column: 1 / -1; justify-self: end; padding: 4px 10px; font-size: 13px; }
+      .form-actions { flex-direction: column; align-items: stretch; }
+      .form-actions button { width: 100%; }
+      .form-total { text-align: right; }
+
+      /* Lines become stacked blocks with their labels. */
+      .lines thead { display: none; }
+      .lines, .lines tbody, .lines tr, .lines td { display: block; width: 100%; }
+      .lines tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+      .lines td { border: 0; padding: 2px 0; }
+      .lines td.desc { font-weight: 600; padding-bottom: 6px; }
+      .lines td.num { display: flex; justify-content: space-between; text-align: left; }
+      .lines td.num::before { content: attr(data-label); color: var(--muted); }
+      .lines td.line-no { display: none; }
+    }
   </style>
 </head>
-<body>
-  <header class="bar">
-    <h1>Purchase orders</h1>
-    <div class="bar-actions">
-      <button id="refresh" type="button" hidden>Refresh</button>
-      <button id="sign-out" type="button" hidden>Sign out</button>
-    </div>
-  </header>
+<body data-view="loading">
+  <section id="loading-view" class="loading" aria-live="polite">
+    <div class="spinner" aria-hidden="true"></div>
+    <span id="loading-text">Loading…</span>
+  </section>
 
-  <main>
-    <section id="signed-out" class="login" hidden>
-      <div class="login-card">
-        <div class="brand">
-          <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
-            <rect width="40" height="40" rx="10" fill="#2563eb"/>
-            <rect x="11" y="10" width="18" height="22" rx="3" fill="none" stroke="#ffffff" stroke-width="2"/>
-            <path d="M15 17h10M15 21h10M15 25h6" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
-          </svg>
-          <span class="brand-name">Tally</span>
-        </div>
-        <h2 class="login-title">Purchase orders</h2>
-        <p class="login-lead">Sign in to see every purchase order, what is still pending, and the status of each invoice.</p>
-        <button id="sign-in" type="button" class="primary login-button">
-          Sign in
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <ul class="login-points">
-          <li>Ordered, invoiced and pending quantities per line</li>
-          <li>Invoice status, and the reason when one needs review</li>
-          <li>Read only: nothing is approved or paid from here</li>
-        </ul>
-        <p class="login-note">Access is by invitation. Ask your administrator for an account.</p>
+  <section id="login-view" class="login">
+    <div class="login-card">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+          <rect width="40" height="40" rx="10" fill="#2563eb"/>
+          <rect x="11" y="10" width="18" height="22" rx="3" fill="none" stroke="#ffffff" stroke-width="2"/>
+          <path d="M15 17h10M15 21h10M15 25h6" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-name">Tally</span>
       </div>
-    </section>
+      <p id="login-message" class="message" role="status" hidden></p>
+      <h1 class="login-title">Purchase orders</h1>
+      <p class="login-lead">Sign in to see every purchase order, what is still pending, and the status of each invoice.</p>
+      <button id="sign-in" type="button" class="primary login-button">
+        Sign in
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <ul class="login-points">
+        <li>Ordered, invoiced and pending quantities per line</li>
+        <li>Invoice status, and the reason when one needs review</li>
+        <li>New purchase orders, for authorized users</li>
+      </ul>
+      <p class="login-note">Access is by invitation. Ask your administrator for an account.</p>
+    </div>
+  </section>
 
-    <p id="message" class="message" role="status" hidden></p>
+  <div id="app-view">
+    <header class="bar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+          <rect width="40" height="40" rx="10" fill="#2563eb"/>
+          <rect x="11" y="10" width="18" height="22" rx="3" fill="none" stroke="#ffffff" stroke-width="2"/>
+          <path d="M15 17h10M15 21h10M15 25h6" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-name">Purchase orders</span>
+      </div>
+      <div class="bar-actions">
+        <button id="refresh" type="button">Refresh</button>
+        <button id="sign-out" type="button">Sign out</button>
+      </div>
+    </header>
 
-    <section id="content" hidden>
+    <main>
+      <p id="message" class="message" role="status" hidden></p>
       <div id="summary" class="summary"></div>
       <p id="truncated" class="message warning" hidden>
         There are more records than this page loads at once; only the first ones are shown.
       </p>
-      <h2>Orders</h2>
-      <div id="orders"></div>
-      <h2>Invoices without an order</h2>
-      <p class="muted">Invoices still being processed, or sent to review before the agent proposed an order.</p>
-      <div id="unlinked"></div>
-    </section>
-  </main>
+
+      <nav class="tabs" role="tablist" aria-label="Sections">
+        <button id="tab-orders" class="tab" type="button" role="tab" aria-selected="true" aria-controls="panel-orders">
+          Orders<span id="count-orders" class="count">0</span>
+        </button>
+        <button id="tab-new" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-new" hidden>
+          New order
+        </button>
+      </nav>
+
+      <section id="panel-orders" role="tabpanel" aria-labelledby="tab-orders">
+        <p class="panel-intro">Every purchase order, newest first, with its invoices.</p>
+        <div id="orders"></div>
+      </section>
+
+      <section id="panel-new" role="tabpanel" aria-labelledby="tab-new" hidden>
+        <p class="panel-intro">New orders start as pending. The agent can match invoices against them right away.</p>
+        <form id="order-form" class="card form-card" novalidate>
+          <p id="form-message" class="message" role="alert" hidden></p>
+          <div class="field-row">
+            <div class="field">
+              <label for="supplier-rfc">Supplier RFC</label>
+              <input id="supplier-rfc" name="supplier_rfc" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="13" required placeholder="KIJ0906199R1">
+            </div>
+            <div class="field">
+              <label for="order-id">Order ID</label>
+              <input id="order-id" name="order_id" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="Generated if empty">
+              <span class="hint">Letters, digits and hyphens.</span>
+            </div>
+          </div>
+          <div class="lines-head">Lines</div>
+          <div id="order-lines" class="order-lines"></div>
+          <div class="form-actions">
+            <button id="add-line" type="button">+ Add line</button>
+            <span class="form-total">Total <strong id="order-total">0.00</strong> MXN</span>
+            <button id="submit-order" type="submit" class="primary">Create order</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
 
   <script src="config.js"></script>
   <script>
@@ -269,6 +449,27 @@
         return node;
       }
 
+      // ---- Views -------------------------------------------------------------
+
+      function setView(view, text) {
+        document.body.dataset.view = view;
+        if (view === "loading") $("loading-text").textContent = text || "Loading…";
+      }
+
+      function setMessage(id, text, kind) {
+        const node = $(id);
+        node.textContent = text || "";
+        node.className = `message ${kind || ""}`.trim();
+        node.hidden = !text;
+      }
+
+      function showLogin(text, kind) {
+        setMessage("login-message", text, kind);
+        setView("login");
+      }
+
+      // ---- Sign-in (authorization code + PKCE) --------------------------------
+
       function randomString(bytes) {
         const values = new Uint8Array(bytes);
         window.crypto.getRandomValues(values);
@@ -300,11 +501,17 @@
           code_challenge_method: "S256",
           code_challenge: await challengeFor(verifier),
         });
+        setView("loading", "Opening sign-in…");
         window.location.assign(`${config.authDomain}/oauth2/authorize?${params}`);
       }
 
-      function signOut() {
+      function forgetSession() {
         Object.values(KEYS).forEach((key) => store.remove(key));
+      }
+
+      function signOut() {
+        forgetSession();
+        setView("loading", "Signing out…");
         const params = new URLSearchParams({ client_id: config.clientId, logout_uri: config.logoutUri });
         window.location.assign(`${config.authDomain}/logout?${params}`);
       }
@@ -318,6 +525,7 @@
         if (!expected || state !== expected || !verifier) {
           throw new Error("The sign-in response did not match this browser session. Sign in again.");
         }
+        setView("loading", "Signing in…");
         const response = await fetch(`${config.authDomain}/oauth2/token`, {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -338,33 +546,30 @@
       function currentToken() {
         const token = store.get(KEYS.token);
         const expires = Number(store.get(KEYS.expires) || 0);
-        return token && Date.now() < expires ? token : null;
+        if (token && Date.now() < expires) return token;
+        if (token) forgetSession();
+        return null;
       }
 
-      function show(id, visible) {
-        $(id).hidden = !visible;
-        if (id === "signed-out") document.body.classList.toggle("signed-out-mode", visible);
-      }
+      // ---- Rendering -----------------------------------------------------------
 
-      function showMessage(text, kind) {
-        const message = $("message");
-        message.textContent = text;
-        message.className = `message ${kind || ""}`.trim();
-        message.hidden = !text;
-      }
-
-      const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      const quantity = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
+      const money = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const quantity = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 
       function when(value) {
         if (!value) return "";
         const date = new Date(value);
-        return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+        return Number.isNaN(date.getTime())
+          ? String(value)
+          : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
       }
+
+      const STATUS_LABELS = { open: "pending" };
 
       function badge(status) {
         const safe = /^[a-z_]+$/.test(status || "") ? status : "unknown";
-        return element("span", `badge ${safe}`, status || "unknown");
+        const label = STATUS_LABELS[status] || (status || "unknown").replace(/_/g, " ");
+        return element("span", `badge ${safe}`, label);
       }
 
       function tile(value, label) {
@@ -373,22 +578,28 @@
         return node;
       }
 
-      function invoiceList(invoices) {
+      function cell(className, text, label) {
+        const node = element("td", className, text);
+        if (label) node.dataset.label = label;
+        return node;
+      }
+
+      function invoiceList(invoices, emptyText, withTitle) {
         const list = element("div", "invoices");
+        if (withTitle) list.append(element("p", "invoices-title", invoices.length === 1 ? "Invoice" : "Invoices"));
         if (!invoices.length) {
-          list.append(element("p", "empty", "No invoices yet."));
+          list.append(element("p", "empty", emptyText));
           return list;
         }
         invoices.forEach((invoice) => {
           const row = element("div", "invoice");
-          const head = element("div", "card-head");
+          const head = element("div", "invoice-head");
           head.append(
-            element("span", "uuid", invoice.uuid),
             badge(invoice.status),
-            element("span", "muted", invoice.total === null ? "" : `Total ${money.format(invoice.total)}`),
+            element("span", null, invoice.total === null ? "" : `Total ${money.format(invoice.total)}`),
             element("span", "muted", `Received ${when(invoice.received_at)}`),
           );
-          row.append(head);
+          row.append(element("div", "uuid", invoice.uuid), head);
           if (invoice.reasons && invoice.reasons.length) {
             const reasons = element("ul", "reasons");
             invoice.reasons.forEach((reason) => reasons.append(element("li", null, reason)));
@@ -402,96 +613,252 @@
       function orderCard(order) {
         const card = element("article", "card");
         const head = element("div", "card-head");
-        head.append(
-          element("span", "id", order.order_id),
-          badge(order.status),
-          element("span", "muted", `Supplier ${order.supplier_rfc}`),
-          element("span", "muted", order.created_at ? `Created ${order.created_at}` : ""),
-        );
-        card.append(head);
+        head.append(element("span", "id", order.order_id), badge(order.status));
+        const meta = element("div", "card-meta",
+          `Supplier ${order.supplier_rfc}${order.created_at ? ` · Created ${order.created_at}` : ""}`);
+        card.append(head, meta);
 
-        const table = element("table");
+        const table = element("table", "lines");
         const header = element("tr");
-        [["Line", ""], ["Description", ""], ["Ordered", "num"], ["Invoiced", "num"], ["Pending", "num"],
+        [["#", "line-no"], ["Description", ""], ["Ordered", "num"], ["Invoiced", "num"], ["Pending", "num"],
           [`Unit price (${order.currency})`, "num"]].forEach(([label, cls]) => header.append(element("th", cls, label)));
         const thead = element("thead");
         thead.append(header);
         const tbody = element("tbody");
         order.lines.forEach((line) => {
           const row = element("tr");
+          const price = element("td", "num");
+          price.dataset.label = `Unit price (${order.currency})`;
+          const value = element("span", null, money.format(line.unit_price));
+          if (line.unit) value.append(element("span", "unit", ` / ${line.unit}`));
+          price.append(value);
           row.append(
-            element("td", null, line.line),
-            element("td", null, `${line.description} (${line.unit})`),
-            element("td", "num", quantity.format(line.quantity)),
-            element("td", "num", quantity.format(line.invoiced)),
-            element("td", "num", quantity.format(line.pending)),
-            element("td", "num", money.format(line.unit_price)),
+            cell("line-no", line.line),
+            cell("desc", line.description),
+            cell("num", quantity.format(line.quantity), "Ordered"),
+            cell("num", quantity.format(line.invoiced), "Invoiced"),
+            cell("num", quantity.format(line.pending), "Pending"),
+            price,
           );
           tbody.append(row);
         });
         table.append(thead, tbody);
-        card.append(table, invoiceList(order.invoices));
+        card.append(table, invoiceList(order.invoices, "No invoices yet.", true));
         return card;
       }
 
+      function selectTab(name) {
+        ["orders", "new"].forEach((tab) => {
+          const selected = tab === name;
+          $(`tab-${tab}`).setAttribute("aria-selected", String(selected));
+          $(`panel-${tab}`).hidden = !selected;
+        });
+      }
+
       function render(data) {
-        const invoices = data.orders.flatMap((order) => order.invoices).concat(data.invoices_without_order);
-        const count = (status) => invoices.filter((invoice) => invoice.status === status).length;
+        const invoices = data.orders.flatMap((order) => order.invoices);
+        const orders = (status) => data.orders.filter((order) => order.status === status).length;
         $("summary").replaceChildren(
-          tile(data.orders.filter((order) => order.status === "open").length, "Open orders"),
-          tile(count("matched"), "Matched invoices"),
-          tile(count("needs_review"), "Invoices in review"),
-          tile(count("received") + count("match_proposed"), "Invoices in progress"),
+          tile(orders("open"), "Pending orders"),
+          tile(orders("closed"), "Closed orders"),
+          tile(invoices.filter((invoice) => invoice.status === "matched").length, "Matched invoices"),
         );
+        $("count-orders").textContent = String(data.orders.length);
         $("orders").replaceChildren(...(data.orders.length
           ? data.orders.map(orderCard) : [element("p", "empty", "No purchase orders yet.")]));
-        $("unlinked").replaceChildren(invoiceList(data.invoices_without_order));
-        show("truncated", Boolean(data.truncated));
-        show("content", true);
+        $("truncated").hidden = !data.truncated;
       }
+
+      // ---- New order ------------------------------------------------------------
+
+      function tokenGroups(token) {
+        try {
+          const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+          const claims = JSON.parse(window.atob(payload.padEnd(payload.length + (4 - payload.length % 4) % 4, "=")));
+          const groups = claims["cognito:groups"];
+          return Array.isArray(groups) ? groups : [];
+        } catch (error) {
+          return [];
+        }
+      }
+
+      function canCreateOrders() {
+        const token = currentToken();
+        return Boolean(token && config.orderCreatorsGroup && tokenGroups(token).includes(config.orderCreatorsGroup));
+      }
+
+      function lineField(className, label, name, attributes) {
+        const field = element("div", `field ${className}`);
+        const id = `${name}-${Math.random().toString(36).slice(2, 9)}`;
+        const labelNode = element("label", null, label);
+        labelNode.htmlFor = id;
+        const input = element("input");
+        input.id = id;
+        input.name = name;
+        Object.entries(attributes).forEach(([key, value]) => input.setAttribute(key, value));
+        field.append(labelNode, input);
+        return field;
+      }
+
+      function addLine(values) {
+        const row = element("div", "order-line");
+        row.append(
+          lineField("desc-field", "Description", "description", { maxlength: "200", required: "", autocomplete: "off" }),
+          lineField("", "Unit", "unit", { maxlength: "40", required: "", value: "pieza", autocomplete: "off" }),
+          lineField("", "Quantity", "quantity", { inputmode: "decimal", required: "", autocomplete: "off" }),
+          lineField("", "Unit price", "unit_price", { inputmode: "decimal", required: "", autocomplete: "off" }),
+        );
+        const remove = element("button", "remove-line", "Remove");
+        remove.type = "button";
+        remove.addEventListener("click", () => {
+          if ($("order-lines").children.length > 1) row.remove();
+          updateTotal();
+        });
+        row.append(remove);
+        if (values) {
+          Object.entries(values).forEach(([name, value]) => { row.querySelector(`[name="${name}"]`).value = value; });
+        }
+        $("order-lines").append(row);
+        updateTotal();
+      }
+
+      function formLines() {
+        return Array.from($("order-lines").children).map((row) => ({
+          description: row.querySelector('[name="description"]').value,
+          unit: row.querySelector('[name="unit"]').value,
+          quantity: row.querySelector('[name="quantity"]').value.trim(),
+          unit_price: row.querySelector('[name="unit_price"]').value.trim(),
+        }));
+      }
+
+      function updateTotal() {
+        const total = formLines().reduce((sum, line) => {
+          const value = Number(line.quantity) * Number(line.unit_price);
+          return Number.isFinite(value) ? sum + value : sum;
+        }, 0);
+        $("order-total").textContent = money.format(total);
+      }
+
+      function resetForm() {
+        $("order-form").reset();
+        $("order-lines").replaceChildren();
+        addLine();
+        setMessage("form-message", "");
+      }
+
+      async function submitOrder(event) {
+        event.preventDefault();
+        const token = currentToken();
+        if (!token) {
+          showLogin("Your session expired. Sign in again.", "warning");
+          return;
+        }
+        const button = $("submit-order");
+        button.disabled = true;
+        setMessage("form-message", "");
+        try {
+          const response = await fetch(`${config.apiUrl}/orders`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              supplier_rfc: $("supplier-rfc").value.trim(),
+              order_id: $("order-id").value.trim(),
+              currency: "MXN",
+              lines: formLines(),
+            }),
+          });
+          if (response.status === 401) {
+            forgetSession();
+            showLogin("Your session expired. Sign in again.", "warning");
+            return;
+          }
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            setMessage("form-message", body.error || `The order could not be created (HTTP ${response.status}).`, "error");
+            return;
+          }
+          resetForm();
+          selectTab("orders");
+          await load();
+          setMessage("message", `Order ${body.order_id} created for ${body.supplier_rfc}.`, "");
+        } catch (error) {
+          setMessage("form-message", "The order could not be created. Check your connection and try again.", "error");
+        } finally {
+          button.disabled = false;
+        }
+      }
+
+      // ---- Data -----------------------------------------------------------------
 
       async function load() {
         const token = currentToken();
         if (!token) {
-          show("signed-out", true);
+          showLogin("");
           return;
         }
-        show("refresh", true);
-        show("sign-out", true);
-        showMessage("Loading…");
+        if (document.body.dataset.view !== "app") setView("loading", "Loading orders…");
         const response = await fetch(`${config.apiUrl}/orders`, {
           headers: { Authorization: `Bearer ${token}` },
           cache: "no-store",
         });
         if (response.status === 401) {
-          store.remove(KEYS.token);
-          showMessage("Your session expired. Sign in again.", "warning");
-          show("content", false);
-          show("signed-out", true);
+          forgetSession();
+          showLogin("Your session expired. Sign in again.", "warning");
           return;
         }
         if (!response.ok) throw new Error(`The orders could not be loaded (HTTP ${response.status}).`);
         render(await response.json());
-        showMessage("");
+        $("tab-new").hidden = !canCreateOrders();
+        setMessage("message", "");
+        setView("app");
+      }
+
+      async function refresh() {
+        const button = $("refresh");
+        button.disabled = true;
+        try {
+          await load();
+        } catch (error) {
+          setMessage("message", error.message, "error");
+        } finally {
+          button.disabled = false;
+        }
       }
 
       async function start() {
-        $("sign-in").addEventListener("click", () => { signIn().catch((error) => showMessage(error.message, "error")); });
+        $("sign-in").addEventListener("click", () => {
+          signIn().catch((error) => showLogin(error.message, "error"));
+        });
         $("sign-out").addEventListener("click", signOut);
-        $("refresh").addEventListener("click", () => { load().catch((error) => showMessage(error.message, "error")); });
+        $("refresh").addEventListener("click", refresh);
+        $("tab-orders").addEventListener("click", () => selectTab("orders"));
+        $("tab-new").addEventListener("click", () => selectTab("new"));
+        $("add-line").addEventListener("click", () => addLine());
+        $("order-lines").addEventListener("input", updateTotal);
+        $("order-form").addEventListener("submit", submitOrder);
+        $("supplier-rfc").addEventListener("input", (event) => { event.target.value = event.target.value.toUpperCase(); });
+        $("order-id").addEventListener("input", (event) => { event.target.value = event.target.value.toUpperCase(); });
+        addLine();
+
         const params = new URLSearchParams(window.location.search);
         if (params.get("error")) {
           window.history.replaceState(null, "", window.location.pathname);
-          showMessage("Sign-in was cancelled or failed.", "error");
-        } else if (params.get("code")) {
+          showLogin("Sign-in was cancelled or failed.", "error");
+          return;
+        }
+        if (params.get("code")) {
           await finishSignIn(params.get("code"), params.get("state"));
         }
         await load();
       }
 
       start().catch((error) => {
-        showMessage(error.message, "error");
-        show("signed-out", true);
+        if (currentToken()) {
+          setMessage("message", error.message, "error");
+          setView("app");
+        } else {
+          showLogin(error.message, "error");
+        }
       });
     })();
   </script>

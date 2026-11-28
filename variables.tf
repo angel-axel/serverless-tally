@@ -384,7 +384,7 @@ variable "orders_token_validity_minutes" {
 }
 
 variable "orders_api_name" {
-  description = "Name of the HTTP API that serves the orders page."
+  description = "Name of the HTTP API that serves the orders page (list orders and create orders)."
   type        = string
   default     = "tally-orders-api"
 }
@@ -432,5 +432,39 @@ variable "orders_page_config_parameter_name" {
   validation {
     condition     = can(regex("^/tally/[A-Za-z0-9_./-]+$", var.orders_page_config_parameter_name))
     error_message = "The parameter name must start with '/tally/'."
+  }
+}
+
+variable "order_creators_group_name" {
+  description = "Cognito group whose members may create purchase orders from the orders page. Signed-in users outside it can only view orders."
+  type        = string
+  default     = "order-creators"
+}
+
+variable "create_order_function_name" {
+  description = "Name of the Lambda function that creates purchase orders from the orders page."
+  type        = string
+  default     = "tally-create-order"
+}
+
+variable "create_order_max_lines" {
+  description = "Most lines a purchase order created from the orders page may have."
+  type        = number
+  default     = 50
+
+  validation {
+    condition     = var.create_order_max_lines >= 1 && var.create_order_max_lines <= 200
+    error_message = "The line limit must be between 1 and 200."
+  }
+}
+
+variable "create_order_max_total" {
+  description = "Highest total (quantity times unit price, in MXN) of a purchase order created from the orders page."
+  type        = number
+  default     = 1000000
+
+  validation {
+    condition     = var.create_order_max_total > 0
+    error_message = "The order total limit must be greater than zero."
   }
 }

@@ -7,12 +7,11 @@ Read-only Lambda behind API Gateway that serves the orders web page.
 `GET /orders` returns:
 
 - `orders`: every purchase order, newest first, with its status, currency, lines (`quantity`, `unit_price`, `invoiced`, `pending`) and the invoices linked to it.
-- `invoices_without_order`: invoices that have no order yet (still `received`, sent to review before the agent ran, or proposed with an order that does not exist).
 - `truncated`: `true` when a table had more than `MAX_ITEMS` items and the answer was cut.
 
-An invoice is linked to an order only when both the supplier RFC and the order ID match.
+An invoice is listed under an order only when both the supplier RFC and the order ID of its proposal match. Invoices without such an order are not returned.
 
-Every other route returns 404.
+Every other route returns 404. `POST /orders` belongs to `lambdas/create_order`.
 
 ## What it does not return
 

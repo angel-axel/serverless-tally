@@ -2,7 +2,8 @@
 
 Answers GET /orders for the orders web page: every purchase order with its
 status, what was ordered, what has been invoiced and what is still pending,
-plus the invoices linked to it and their current status.
+plus the invoices linked to it and their current status. Invoices that are
+not linked to an existing order are left out.
 
 - API Gateway only lets requests through with a valid Cognito token; this
   function never sees an anonymous call.
@@ -106,18 +107,16 @@ def list_orders() -> dict:
     stored_invoices, invoices_truncated = scan(invoices, INVOICE_ATTRIBUTES, invoice_projection)
 
     views = {(order["supplier_rfc"], order["order_id"]): order_view(order) for order in orders}
-    unlinked = []
     for invoice in stored_invoices:
         order_id = (invoice.get("match_proposal") or {}).get("order_id")
         view = views.get((invoice.get("issuer_rfc"), order_id)) if order_id else None
-        (view["invoices"] if view else unlinked).append(invoice_view(invoice))
+        if view:
+            view["invoices"].append(invoice_view(invoice))
 
     for view in views.values():
         view["invoices"].sort(key=lambda invoice: invoice["received_at"], reverse=True)
-    unlinked.sort(key=lambda invoice: invoice["received_at"], reverse=True)
     return {
         "orders": sorted(views.values(), key=lambda order: (order["created_at"], order["order_id"]), reverse=True),
-        "invoices_without_order": unlinked,
         "truncated": orders_truncated or invoices_truncated,
     }
 
@@ -140,7 +139,6 @@ def handler(event, context):
         "user": (((event.get("requestContext") or {}).get("authorizer") or {}).get("jwt") or {})
         .get("claims", {}).get("sub"),
         "orders": len(result["orders"]),
-        "invoices_without_order": len(result["invoices_without_order"]),
         "truncated": result["truncated"],
     }))
     return response(200, result)

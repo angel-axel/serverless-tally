@@ -846,3 +846,46 @@ data "archive_file" "orders_api_lambda_code" {
     "README.md",
   ]
 }
+
+data "aws_iam_policy_document" "create_order_lambda_policy" {
+  statement {
+    sid       = "CreatePurchaseOrders"
+    effect    = "Allow"
+    actions   = ["dynamodb:PutItem"]
+    resources = [aws_dynamodb_table.purchase_orders_dynamodb_table.arn]
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "dynamodb:Attributes"
+      values   = ["supplier_rfc", "order_id", "status", "currency", "created_at", "created_by", "lines", "invoiced_quantities"]
+    }
+
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "dynamodb:ReturnValues"
+      values   = ["NONE"]
+    }
+  }
+
+  statement {
+    sid       = "WriteLogs"
+    effect    = "Allow"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.cloudwatch_log_group_create_order_lambda.arn}:*"]
+  }
+}
+
+data "archive_file" "create_order_lambda_code" {
+  type        = "zip"
+  source_dir  = "${path.module}/lambdas/create_order"
+  output_path = "${path.module}/dist/lambdas/create_order.zip"
+
+  excludes = [
+    "__pycache__",
+    "**/__pycache__/**",
+    "**/*.pyc",
+    "tests",
+    "tests/**",
+    "README.md",
+  ]
+}

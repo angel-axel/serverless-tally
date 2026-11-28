@@ -71,3 +71,13 @@ output "orders_page_config_parameter_name" {
   description = "SSM parameter the site build reads to write the orders page config.js."
   value       = aws_ssm_parameter.ssm_parameter_orders_page_config.name
 }
+
+output "create_order_function_name" {
+  description = "Name of the Lambda function that creates purchase orders, useful to find its logs in CloudWatch."
+  value       = aws_lambda_function.lambda_function_create_order.function_name
+}
+
+output "order_creators_group_name" {
+  description = "Cognito group to add users to so they can create purchase orders."
+  value       = aws_cognito_user_group.cognito_user_group_order_creators.name
+}
