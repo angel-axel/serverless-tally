@@ -22,17 +22,15 @@ phases:
       - aws s3api head-bucket --bucket "${BUCKET_NAME}"
 
       - |
-        if [ -d "${SITE_DIR}/orders" ]; then
-          CONFIG=$(aws ssm get-parameter --name "${ORDERS_CONFIG_PARAMETER}" --query "Parameter.Value" --output text) || {
-            echo "SSM parameter ${ORDERS_CONFIG_PARAMETER} not found; apply the infrastructure first"
-            exit 1
-          }
-          printf '%s' "${CONFIG}" | python3 -c "import json, sys; json.load(sys.stdin)" || {
-            echo "SSM parameter ${ORDERS_CONFIG_PARAMETER} is not valid JSON"
-            exit 1
-          }
-          printf 'window.ORDERS_CONFIG = Object.freeze(%s);\n' "${CONFIG}" > "${SITE_DIR}/orders/config.js"
-        fi
+        CONFIG=$(aws ssm get-parameter --name "${ORDERS_CONFIG_PARAMETER}" --query "Parameter.Value" --output text) || {
+          echo "SSM parameter ${ORDERS_CONFIG_PARAMETER} not found; apply the infrastructure first"
+          exit 1
+        }
+        printf '%s' "${CONFIG}" | python3 -c "import json, sys; json.load(sys.stdin)" || {
+          echo "SSM parameter ${ORDERS_CONFIG_PARAMETER} is not valid JSON"
+          exit 1
+        }
+        printf 'window.ORDERS_CONFIG = Object.freeze(%s);\n' "${CONFIG}" > "${SITE_DIR}/config.js"
 
       - |
         ENABLED=$(aws cloudfront get-distribution --id "${DISTRIBUTION_ID}" --query "Distribution.DistributionConfig.Enabled" --output text)

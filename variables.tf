@@ -413,19 +413,8 @@ variable "orders_api_throttling_rate_limit" {
   default     = 5
 }
 
-variable "orders_page_path" {
-  description = "Folder of the site (inside the site directory) that holds the orders page, without slashes. Used for the sign-in callback URL."
-  type        = string
-  default     = "orders"
-
-  validation {
-    condition     = can(regex("^[a-z0-9-]+$", var.orders_page_path))
-    error_message = "The path must use lowercase letters, digits and hyphens, without slashes."
-  }
-}
-
 variable "orders_page_config_parameter_name" {
-  description = "SSM parameter with the orders page settings (sign-in domain, client ID, API URL). The site build reads it to write the page config.js before syncing the site to S3."
+  description = "SSM parameter with the orders page settings (sign-in domain, client ID, API URL). The site build reads it to write config.js before syncing the site to S3."
   type        = string
   default     = "/tally/orders-page/config"
 

@@ -27,7 +27,7 @@ locals {
 
   mail_from_domain = "${var.ses_mail_from_subdomain}.${local.domain}"
 
-  orders_page_url = "https://${local.domain}/${var.orders_page_path}/index.html"
+  orders_page_url = "https://${local.domain}/"
 
   invoice_matcher_model_ids = distinct([
     for model in data.aws_bedrock_foundation_models.text_models.model_summaries :
