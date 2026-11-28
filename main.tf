@@ -1406,9 +1406,9 @@ resource "aws_ssm_parameter" "ssm_parameter_orders_page_config" {
   description = "Sign-in and API settings the site build writes into the orders page config.js"
   type        = "String"
   value = jsonencode({
-    authDomain  = "https://${aws_cognito_user_pool_domain.cognito_user_pool_domain.domain}.auth.${data.aws_region.region.region}.amazoncognito.com"
-    clientId    = aws_cognito_user_pool_client.cognito_user_pool_client_orders.id
-    apiUrl      = aws_apigatewayv2_api.apigatewayv2_api_orders.api_endpoint
+    authDomain         = "https://${aws_cognito_user_pool_domain.cognito_user_pool_domain.domain}.auth.${data.aws_region.region.region}.amazoncognito.com"
+    clientId           = aws_cognito_user_pool_client.cognito_user_pool_client_orders.id
+    apiUrl             = aws_apigatewayv2_api.apigatewayv2_api_orders.api_endpoint
     redirectUri        = local.orders_page_url
     logoutUri          = local.orders_page_url
     orderCreatorsGroup = aws_cognito_user_group.cognito_user_group_order_creators.name
