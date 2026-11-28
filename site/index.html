@@ -122,6 +122,67 @@
     .invoice .uuid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
     .reasons { margin: 4px 0 0; padding-left: 18px; color: var(--review-ink); font-size: 13px; }
     .empty { color: var(--muted); font-style: italic; }
+
+    body.signed-out-mode { background: linear-gradient(160deg, #eef3ff 0%, #f5f7fa 45%, #f5f7fa 100%); }
+    body.signed-out-mode .bar { display: none; }
+    body.signed-out-mode main { max-width: none; padding: 0; }
+    body.signed-out-mode .message { max-width: 420px; margin: 24px auto 0; }
+
+    .login {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      padding: 36px 32px 28px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgba(31, 41, 51, 0.08);
+    }
+
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; }
+    .brand-mark { width: 36px; height: 36px; }
+    .brand-name { font-size: 18px; font-weight: 700; letter-spacing: 0.2px; }
+
+    .login-title { margin: 0 0 8px; font-size: 24px; line-height: 1.25; }
+    .login-lead { margin: 0 0 24px; color: var(--muted); }
+
+    .login-button {
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 16px;
+      font-weight: 600;
+      border-radius: 8px;
+      transition: background-color 0.15s ease;
+    }
+
+    .login-button svg { width: 16px; height: 16px; }
+    .login-button:hover { background: #1d4ed8; border-color: #1d4ed8; }
+    .login-button:focus-visible { outline: 3px solid #bfd3fe; outline-offset: 2px; }
+
+    .login-points { list-style: none; margin: 24px 0 0; padding: 20px 0 0; border-top: 1px solid var(--line); }
+    .login-points li { position: relative; padding-left: 26px; margin: 0 0 10px; font-size: 14px; }
+    .login-points li::before {
+      content: "";
+      position: absolute;
+      left: 2px;
+      top: 4px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--ok-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 7.2l2 2 4-4.4' fill='none' stroke='%231f6f30' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat;
+    }
+
+    .login-note { margin: 16px 0 0; font-size: 13px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -134,9 +195,29 @@
   </header>
 
   <main>
-    <section id="signed-out" hidden>
-      <p>Sign in to see the purchase orders and the status of their invoices.</p>
-      <button id="sign-in" type="button" class="primary">Sign in</button>
+    <section id="signed-out" class="login" hidden>
+      <div class="login-card">
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+            <rect width="40" height="40" rx="10" fill="#2563eb"/>
+            <rect x="11" y="10" width="18" height="22" rx="3" fill="none" stroke="#ffffff" stroke-width="2"/>
+            <path d="M15 17h10M15 21h10M15 25h6" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span class="brand-name">Tally</span>
+        </div>
+        <h2 class="login-title">Purchase orders</h2>
+        <p class="login-lead">Sign in to see every purchase order, what is still pending, and the status of each invoice.</p>
+        <button id="sign-in" type="button" class="primary login-button">
+          Sign in
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <ul class="login-points">
+          <li>Ordered, invoiced and pending quantities per line</li>
+          <li>Invoice status, and the reason when one needs review</li>
+          <li>Read only: nothing is approved or paid from here</li>
+        </ul>
+        <p class="login-note">Access is by invitation. Ask your administrator for an account.</p>
+      </div>
     </section>
 
     <p id="message" class="message" role="status" hidden></p>
@@ -260,7 +341,10 @@
         return token && Date.now() < expires ? token : null;
       }
 
-      function show(id, visible) { $(id).hidden = !visible; }
+      function show(id, visible) {
+        $(id).hidden = !visible;
+        if (id === "signed-out") document.body.classList.toggle("signed-out-mode", visible);
+      }
 
       function showMessage(text, kind) {
         const message = $("message");
