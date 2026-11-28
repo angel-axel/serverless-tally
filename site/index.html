@@ -52,6 +52,13 @@
     button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 600; }
     button.primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
 
+    .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; }
+    .icon-button svg { width: 18px; height: 18px; }
+    .icon-button:hover { background: var(--closed-bg); }
+    .icon-button:disabled { cursor: progress; }
+    .icon-button:disabled svg { animation: spin 0.8s linear infinite; }
+    @media (prefers-reduced-motion: reduce) { .icon-button:disabled svg { animation: none; opacity: 0.5; } }
+
     .muted { color: var(--muted); }
 
     /* Views: only one of loading, login and app is visible at a time. */
@@ -158,7 +165,7 @@
       border-bottom: 1px solid var(--line);
     }
 
-    .bar-actions { display: flex; gap: 8px; }
+    .bar-actions { display: flex; align-items: center; gap: 8px; }
 
     main { max-width: 1080px; margin: 0 auto; padding: 24px; }
 
@@ -289,6 +296,7 @@
       .bar { padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top)); }
       .bar .brand-name { font-size: 16px; }
       .bar-actions button { padding: 6px 10px; font-size: 13px; }
+      .bar-actions .icon-button { width: 32px; height: 32px; padding: 0; }
       main { padding: 16px 12px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
       .summary { gap: 8px; }
       .tile { padding: 10px 12px; }
@@ -362,7 +370,12 @@
         <span class="brand-name">Purchase orders</span>
       </div>
       <div class="bar-actions">
-        <button id="refresh" type="button">Refresh</button>
+        <button id="refresh" class="icon-button" type="button" aria-label="Reload orders" title="Reload orders">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 11a8 8 0 1 0-2.34 5.66" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
         <button id="sign-out" type="button">Sign out</button>
       </div>
     </header>
