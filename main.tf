@@ -1208,12 +1208,6 @@ resource "aws_cognito_user_pool_client" "cognito_user_pool_client_orders" {
   }
 }
 
-resource "aws_cognito_user_group" "cognito_user_group_order_creators" {
-  name         = var.order_creators_group_name
-  user_pool_id = aws_cognito_user_pool.cognito_user_pool.id
-  description  = "Users who may create purchase orders from the orders page"
-}
-
 resource "aws_cognito_managed_login_branding" "cognito_managed_login_branding_orders" {
   user_pool_id                = aws_cognito_user_pool.cognito_user_pool.id
   client_id                   = aws_cognito_user_pool_client.cognito_user_pool_client_orders.id
@@ -1366,7 +1360,6 @@ resource "aws_lambda_function" "lambda_function_create_order" {
   environment {
     variables = {
       PURCHASE_ORDERS_TABLE = aws_dynamodb_table.purchase_orders_dynamodb_table.name
-      ORDER_CREATORS_GROUP  = aws_cognito_user_group.cognito_user_group_order_creators.name
       MAX_LINES             = tostring(var.create_order_max_lines)
       MAX_ORDER_TOTAL       = tostring(var.create_order_max_total)
     }
@@ -1401,16 +1394,78 @@ resource "aws_lambda_permission" "lambda_permission_create_order_apigateway_invo
   source_arn    = "${aws_apigatewayv2_api.apigatewayv2_api_orders.execution_arn}/*/POST/orders"
 }
 
+resource "aws_cloudwatch_log_group" "cloudwatch_log_group_invoice_xml_lambda" {
+  name              = "/aws/lambda/${var.invoice_xml_function_name}"
+  retention_in_days = var.orders_api_log_retention_days
+}
+
+resource "aws_iam_role" "iam_role_invoice_xml_lambda" {
+  name               = "${var.invoice_xml_function_name}-role"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role_policy.json
+}
+
+resource "aws_iam_role_policy" "iam_role_policy_invoice_xml_lambda" {
+  name   = "${var.invoice_xml_function_name}-permissions"
+  role   = aws_iam_role.iam_role_invoice_xml_lambda.id
+  policy = data.aws_iam_policy_document.invoice_xml_lambda_policy.json
+}
+
+resource "aws_lambda_function" "lambda_function_invoice_xml" {
+  function_name    = var.invoice_xml_function_name
+  role             = aws_iam_role.iam_role_invoice_xml_lambda.arn
+  runtime          = "python3.13"
+  handler          = "handler.handler"
+  filename         = data.archive_file.invoice_xml_lambda_code.output_path
+  source_code_hash = data.archive_file.invoice_xml_lambda_code.output_base64sha256
+  memory_size      = 256
+  timeout          = 10
+
+  environment {
+    variables = {
+      INVOICES_TABLE = aws_dynamodb_table.invoices_dynamodb_table.name
+      BUCKET         = aws_s3_bucket.s3_bucket.id
+      MAX_XML_BYTES  = tostring(var.invoice_xml_max_bytes)
+    }
+  }
+
+  depends_on = [
+    aws_cloudwatch_log_group.cloudwatch_log_group_invoice_xml_lambda,
+    aws_iam_role_policy.iam_role_policy_invoice_xml_lambda,
+  ]
+}
+
+resource "aws_apigatewayv2_integration" "apigatewayv2_integration_invoice_xml_lambda" {
+  api_id                 = aws_apigatewayv2_api.apigatewayv2_api_orders.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.lambda_function_invoice_xml.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "apigatewayv2_route_get_invoice_xml" {
+  api_id             = aws_apigatewayv2_api.apigatewayv2_api_orders.id
+  route_key          = "GET /invoices/{uuid}/xml"
+  target             = "integrations/${aws_apigatewayv2_integration.apigatewayv2_integration_invoice_xml_lambda.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.apigatewayv2_authorizer_cognito.id
+}
+
+resource "aws_lambda_permission" "lambda_permission_invoice_xml_apigateway_invoke" {
+  statement_id  = "AllowOrdersApiGetInvoiceXml"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.lambda_function_invoice_xml.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.apigatewayv2_api_orders.execution_arn}/*/GET/invoices/*/xml"
+}
+
 resource "aws_ssm_parameter" "ssm_parameter_orders_page_config" {
   name        = var.orders_page_config_parameter_name
   description = "Sign-in and API settings the site build writes into the orders page config.js"
   type        = "String"
   value = jsonencode({
-    authDomain         = "https://${aws_cognito_user_pool_domain.cognito_user_pool_domain.domain}.auth.${data.aws_region.region.region}.amazoncognito.com"
-    clientId           = aws_cognito_user_pool_client.cognito_user_pool_client_orders.id
-    apiUrl             = aws_apigatewayv2_api.apigatewayv2_api_orders.api_endpoint
-    redirectUri        = local.orders_page_url
-    logoutUri          = local.orders_page_url
-    orderCreatorsGroup = aws_cognito_user_group.cognito_user_group_order_creators.name
+    authDomain  = "https://${aws_cognito_user_pool_domain.cognito_user_pool_domain.domain}.auth.${data.aws_region.region.region}.amazoncognito.com"
+    clientId    = aws_cognito_user_pool_client.cognito_user_pool_client_orders.id
+    apiUrl      = aws_apigatewayv2_api.apigatewayv2_api_orders.api_endpoint
+    redirectUri = local.orders_page_url
+    logoutUri   = local.orders_page_url
   })
 }

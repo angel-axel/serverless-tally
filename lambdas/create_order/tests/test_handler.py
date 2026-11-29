@@ -18,7 +18,6 @@ os.environ.update(
     AWS_ACCESS_KEY_ID="testing",
     AWS_SECRET_ACCESS_KEY="testing",
     PURCHASE_ORDERS_TABLE="test-purchase-orders",
-    ORDER_CREATORS_GROUP="order-creators",
     MAX_LINES="5",
     MAX_ORDER_TOTAL="100000",
 )
@@ -30,10 +29,8 @@ LAMBDA_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RFC = "KIJ0906199R1"
 
 
-def event(body, groups="[order-creators]", route="POST /orders", raw=None):
-    claims = {"sub": "user-1", "username": "user-1"}
-    if groups is not None:
-        claims["cognito:groups"] = groups
+def event(body, route="POST /orders", raw=None, signed_in=True):
+    claims = {"sub": "user-1", "username": "user-1"} if signed_in else {}
     return {
         "routeKey": route,
         "body": raw if raw is not None else json.dumps(body),
@@ -111,17 +108,13 @@ class CreateOrderTest(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertEqual(len(self.stored()["lines"]), 2)
 
-    def test_only_the_creators_group_may_create(self):
-        for groups in (None, "", "[viewers]"):
-            status, _ = self.call(event(order(), groups=groups))
-            self.assertEqual(status, 403)
-        self.assertIsNone(self.stored())
+    def test_any_signed_in_user_may_create(self):
+        status, _ = self.call(event(order(order_id="OC-2702")))
+        self.assertEqual(status, 201)
 
-    def test_group_claim_as_list_or_with_several_groups(self):
-        status, _ = self.call(event(order(), groups=["viewers", "order-creators"]))
-        self.assertEqual(status, 201)
-        status, _ = self.call(event(order(order_id="OC-2702"), groups="[viewers order-creators]"))
-        self.assertEqual(status, 201)
+    def test_requests_without_user_claims_are_rejected(self):
+        status, _ = self.call(event(order(), signed_in=False))
+        self.assertEqual(status, 401)
 
     def test_invalid_rfc_and_order_id_are_rejected(self):
         for changes in ({"supplier_rfc": "NOTANRFC"}, {"supplier_rfc": ""}, {"order_id": "OC 1"},

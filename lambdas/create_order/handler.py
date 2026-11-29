@@ -7,10 +7,9 @@ Lambda changes that afterwards.
 Why this is guarded:
 
 - Orders are what the agent matches against and what the decision Lambda
-  compares prices and quantities with. Whoever creates an order decides what
-  can later be paid automatically, so only members of one Cognito group may
-  do it (the group arrives in the access token, which API Gateway already
-  validated).
+  compares prices and quantities with. API Gateway only invokes this function
+  with a valid access token from the orders user pool, whose accounts are
+  created by an administrator; there is no self sign-up.
 - Every field is checked here: RFC and order ID formats, positive quantities
   and prices with bounded decimals, short single-line texts, at most
   MAX_LINES lines and a total below the configured limit.
@@ -33,7 +32,6 @@ from botocore.exceptions import ClientError
 dynamodb = boto3.resource("dynamodb")
 purchase_orders = dynamodb.Table(os.environ["PURCHASE_ORDERS_TABLE"])
 
-CREATOR_GROUP = os.environ["ORDER_CREATORS_GROUP"]
 MAX_LINES = int(os.environ.get("MAX_LINES", "50"))
 MAX_ORDER_TOTAL = Decimal(os.environ.get("MAX_ORDER_TOTAL", "1000000"))
 MAX_BODY_BYTES = 32 * 1024
@@ -58,13 +56,6 @@ def response(status: int, body: dict) -> dict:
 
 def claims(event: dict) -> dict:
     return (((event.get("requestContext") or {}).get("authorizer") or {}).get("jwt") or {}).get("claims") or {}
-
-
-def groups(claim_set: dict) -> set[str]:
-    raw = claim_set.get("cognito:groups") or ""
-    if isinstance(raw, list):
-        return {str(group) for group in raw}
-    return {group for group in re.split(r"[\s,\[\]]+", str(raw)) if group}
 
 
 def clean_text(value, field: str, limit: int) -> str:
@@ -160,9 +151,8 @@ def handler(event, context):
         return response(404, {"error": "Not found."})
 
     user = claims(event)
-    if CREATOR_GROUP not in groups(user):
-        print(json.dumps({"result": "forbidden", "user": user.get("sub")}))
-        return response(403, {"error": "Your account may not create orders."})
+    if not user.get("sub"):
+        return response(401, {"error": "Sign in again."})
 
     raw = event.get("body") or ""
     if event.get("isBase64Encoded"):

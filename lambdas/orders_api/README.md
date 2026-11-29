@@ -1,6 +1,6 @@
 # orders_api
 
-Read-only Lambda behind API Gateway that serves the orders web page.
+Read-only Lambda behind API Gateway that lists purchase orders and their invoices for the orders web page.
 
 ## Route
 

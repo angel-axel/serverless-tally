@@ -212,6 +212,26 @@
 
     .panel-intro { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
 
+    .orders-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
+    .orders-toolbar .panel-intro { margin: 0; }
+    .filter { display: inline-flex; gap: 4px; padding: 3px; background: #e9edf2; border-radius: 9px; }
+    .filter button { padding: 5px 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; }
+    .filter button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(31, 41, 51, 0.12); }
+    .filter .count { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--closed-bg); font-size: 11px; }
+
+    .download {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      font-size: 13px;
+      color: var(--accent);
+      border-color: #c7d6fb;
+    }
+    .download svg { width: 15px; height: 15px; }
+    .download:hover { background: #eef3fe; }
+    .download:disabled { cursor: progress; opacity: 0.6; }
+
     .card {
       margin: 0 0 12px;
       padding: 16px;
@@ -353,7 +373,7 @@
       <ul class="login-points">
         <li>Ordered, invoiced and pending quantities per line</li>
         <li>Invoice status, and the reason when one needs review</li>
-        <li>New purchase orders, for authorized users</li>
+        <li>New purchase orders and the XML of each matched invoice</li>
       </ul>
       <p class="login-note">Access is by invitation. Ask your administrator for an account.</p>
     </div>
@@ -391,13 +411,20 @@
         <button id="tab-orders" class="tab" type="button" role="tab" aria-selected="true" aria-controls="panel-orders">
           Orders<span id="count-orders" class="count">0</span>
         </button>
-        <button id="tab-new" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-new" hidden>
+        <button id="tab-new" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-new">
           New order
         </button>
       </nav>
 
       <section id="panel-orders" role="tabpanel" aria-labelledby="tab-orders">
-        <p class="panel-intro">Every purchase order, newest first, with its invoices.</p>
+        <div class="orders-toolbar">
+          <p class="panel-intro">Every purchase order, newest first, with its invoices.</p>
+          <div id="status-filter" class="filter" role="group" aria-label="Filter by status">
+            <button type="button" data-filter="all" aria-pressed="true">All<span class="count" data-count="all">0</span></button>
+            <button type="button" data-filter="open" aria-pressed="false">Pending<span class="count" data-count="open">0</span></button>
+            <button type="button" data-filter="closed" aria-pressed="false">Closed<span class="count" data-count="closed">0</span></button>
+          </div>
+        </div>
         <div id="orders"></div>
       </section>
 
@@ -612,6 +639,7 @@
             element("span", null, invoice.total === null ? "" : `Total ${money.format(invoice.total)}`),
             element("span", "muted", `Received ${when(invoice.received_at)}`),
           );
+          if (invoice.status === "matched" && UUID_PATTERN.test(invoice.uuid || "")) head.append(downloadButton(invoice.uuid));
           row.append(element("div", "uuid", invoice.uuid), head);
           if (invoice.reasons && invoice.reasons.length) {
             const reasons = element("ul", "reasons");
@@ -677,28 +705,100 @@
           tile(invoices.filter((invoice) => invoice.status === "matched").length, "Matched invoices"),
         );
         $("count-orders").textContent = String(data.orders.length);
-        $("orders").replaceChildren(...(data.orders.length
-          ? data.orders.map(orderCard) : [element("p", "empty", "No purchase orders yet.")]));
+        document.querySelectorAll("[data-count]").forEach((node) => {
+          const status = node.dataset.count;
+          node.textContent = String(status === "all" ? data.orders.length : orders(status));
+        });
+        lastData = data;
+        renderOrders();
         $("truncated").hidden = !data.truncated;
       }
 
-      // ---- New order ------------------------------------------------------------
+      let lastData = null;
+      let statusFilter = "all";
 
-      function tokenGroups(token) {
+      function renderOrders() {
+        if (!lastData) return;
+        const shown = statusFilter === "all"
+          ? lastData.orders : lastData.orders.filter((order) => order.status === statusFilter);
+        let empty = "No purchase orders yet.";
+        if (lastData.orders.length && statusFilter === "open") empty = "No pending orders.";
+        if (lastData.orders.length && statusFilter === "closed") empty = "No closed orders.";
+        $("orders").replaceChildren(...(shown.length ? shown.map(orderCard) : [element("p", "empty", empty)]));
+      }
+
+      function setFilter(value) {
+        statusFilter = value;
+        document.querySelectorAll("#status-filter [data-filter]").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.filter === value));
+        });
+        renderOrders();
+      }
+
+      // ---- Invoice XML ------------------------------------------------------------
+
+      const DOWNLOAD_ICON = "M12 4v11M7 10l5 5 5-5M5 20h14";
+      const UUID_PATTERN = /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/i;
+
+      function downloadButton(uuid) {
+        const button = element("button", "download");
+        button.type = "button";
+        button.title = `Download the XML of invoice ${uuid}`;
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("aria-hidden", "true");
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", DOWNLOAD_ICON);
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", "currentColor");
+        path.setAttribute("stroke-width", "2");
+        path.setAttribute("stroke-linecap", "round");
+        path.setAttribute("stroke-linejoin", "round");
+        svg.append(path);
+        button.append(svg, document.createTextNode("XML"));
+        button.addEventListener("click", () => downloadXml(uuid, button));
+        return button;
+      }
+
+      async function downloadXml(uuid, button) {
+        const token = currentToken();
+        if (!token) {
+          showLogin("Your session expired. Sign in again.", "warning");
+          return;
+        }
+        if (!UUID_PATTERN.test(uuid)) return;
+        button.disabled = true;
         try {
-          const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-          const claims = JSON.parse(window.atob(payload.padEnd(payload.length + (4 - payload.length % 4) % 4, "=")));
-          const groups = claims["cognito:groups"];
-          return Array.isArray(groups) ? groups : [];
+          const response = await fetch(`${config.apiUrl}/invoices/${encodeURIComponent(uuid)}/xml`, {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+          });
+          if (response.status === 401) {
+            forgetSession();
+            showLogin("Your session expired. Sign in again.", "warning");
+            return;
+          }
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.error || `The XML could not be downloaded (HTTP ${response.status}).`);
+          }
+          const blob = new Blob([await response.arrayBuffer()], { type: "application/xml" });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = `${uuid.toUpperCase()}.xml`;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
         } catch (error) {
-          return [];
+          setMessage("message", error.message || "The XML could not be downloaded.", "error");
+        } finally {
+          button.disabled = false;
         }
       }
 
-      function canCreateOrders() {
-        const token = currentToken();
-        return Boolean(token && config.orderCreatorsGroup && tokenGroups(token).includes(config.orderCreatorsGroup));
-      }
+      // ---- New order ------------------------------------------------------------
 
       function lineField(className, label, name, attributes) {
         const field = element("div", `field ${className}`);
@@ -821,7 +921,6 @@
         }
         if (!response.ok) throw new Error(`The orders could not be loaded (HTTP ${response.status}).`);
         render(await response.json());
-        $("tab-new").hidden = !canCreateOrders();
         setMessage("message", "");
         setView("app");
       }
@@ -846,6 +945,9 @@
         $("refresh").addEventListener("click", refresh);
         $("tab-orders").addEventListener("click", () => selectTab("orders"));
         $("tab-new").addEventListener("click", () => selectTab("new"));
+        document.querySelectorAll("#status-filter [data-filter]").forEach((button) => {
+          button.addEventListener("click", () => setFilter(button.dataset.filter));
+        });
         $("add-line").addEventListener("click", () => addLine());
         $("order-lines").addEventListener("input", updateTotal);
         $("order-form").addEventListener("submit", submitOrder);

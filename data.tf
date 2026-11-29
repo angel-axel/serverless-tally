@@ -889,3 +889,53 @@ data "archive_file" "create_order_lambda_code" {
     "README.md",
   ]
 }
+
+data "aws_iam_policy_document" "invoice_xml_lambda_policy" {
+  statement {
+    sid       = "ReadMatchedInvoiceRecord"
+    effect    = "Allow"
+    actions   = ["dynamodb:GetItem"]
+    resources = [aws_dynamodb_table.invoices_dynamodb_table.arn]
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "dynamodb:Attributes"
+      values   = ["uuid", "status", "xml_key"]
+    }
+
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "dynamodb:Select"
+      values   = ["SPECIFIC_ATTRIBUTES"]
+    }
+  }
+
+  statement {
+    sid       = "ReadInvoiceFiles"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.s3_bucket.arn}/invoices/pending/*"]
+  }
+
+  statement {
+    sid       = "WriteLogs"
+    effect    = "Allow"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.cloudwatch_log_group_invoice_xml_lambda.arn}:*"]
+  }
+}
+
+data "archive_file" "invoice_xml_lambda_code" {
+  type        = "zip"
+  source_dir  = "${path.module}/lambdas/invoice_xml"
+  output_path = "${path.module}/dist/lambdas/invoice_xml.zip"
+
+  excludes = [
+    "__pycache__",
+    "**/__pycache__/**",
+    "**/*.pyc",
+    "tests",
+    "tests/**",
+    "README.md",
+  ]
+}

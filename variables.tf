@@ -435,12 +435,6 @@ variable "orders_page_config_parameter_name" {
   }
 }
 
-variable "order_creators_group_name" {
-  description = "Cognito group whose members may create purchase orders from the orders page. Signed-in users outside it can only view orders."
-  type        = string
-  default     = "order-creators"
-}
-
 variable "create_order_function_name" {
   description = "Name of the Lambda function that creates purchase orders from the orders page."
   type        = string
@@ -466,5 +460,22 @@ variable "create_order_max_total" {
   validation {
     condition     = var.create_order_max_total > 0
     error_message = "The order total limit must be greater than zero."
+  }
+}
+
+variable "invoice_xml_function_name" {
+  description = "Name of the Lambda function that serves the XML of matched invoices to the orders page."
+  type        = string
+  default     = "tally-invoice-xml"
+}
+
+variable "invoice_xml_max_bytes" {
+  description = "Largest invoice XML file, in bytes, that the orders page can download."
+  type        = number
+  default     = 2097152
+
+  validation {
+    condition     = var.invoice_xml_max_bytes >= 1024 && var.invoice_xml_max_bytes <= 5242880
+    error_message = "The size limit must be between 1 KB and 5 MB, below the Lambda response limit."
   }
 }

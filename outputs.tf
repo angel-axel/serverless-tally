@@ -77,7 +77,7 @@ output "create_order_function_name" {
   value       = aws_lambda_function.lambda_function_create_order.function_name
 }
 
-output "order_creators_group_name" {
-  description = "Cognito group to add users to so they can create purchase orders."
-  value       = aws_cognito_user_group.cognito_user_group_order_creators.name
+output "invoice_xml_function_name" {
+  description = "Name of the Lambda function that serves matched invoice XML files, useful to find its logs in CloudWatch."
+  value       = aws_lambda_function.lambda_function_invoice_xml.function_name
 }
