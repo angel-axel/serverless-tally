@@ -925,6 +925,53 @@ data "aws_iam_policy_document" "invoice_xml_lambda_policy" {
   }
 }
 
+data "aws_iam_policy_document" "alarms_topic_policy" {
+  statement {
+    sid       = "AllowCloudWatchAlarmsPublish"
+    effect    = "Allow"
+    actions   = ["sns:Publish"]
+    resources = [aws_sns_topic.sns_topic_alarms.arn]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudwatch.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.caller_identity.account_id]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:cloudwatch:${data.aws_region.region.region}:${data.aws_caller_identity.caller_identity.account_id}:alarm:tally-*"]
+    }
+  }
+
+  statement {
+    sid    = "AllowAccountManageTopic"
+    effect = "Allow"
+    actions = [
+      "sns:GetTopicAttributes",
+      "sns:SetTopicAttributes",
+      "sns:AddPermission",
+      "sns:RemovePermission",
+      "sns:DeleteTopic",
+      "sns:Subscribe",
+      "sns:ListSubscriptionsByTopic",
+      "sns:Publish",
+    ]
+    resources = [aws_sns_topic.sns_topic_alarms.arn]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.caller_identity.account_id}:root"]
+    }
+  }
+}
+
 data "archive_file" "invoice_xml_lambda_code" {
   type        = "zip"
   source_dir  = "${path.module}/lambdas/invoice_xml"

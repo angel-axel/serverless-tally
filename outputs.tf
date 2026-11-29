@@ -81,3 +81,8 @@ output "invoice_xml_function_name" {
   description = "Name of the Lambda function that serves matched invoice XML files, useful to find its logs in CloudWatch."
   value       = aws_lambda_function.lambda_function_invoice_xml.function_name
 }
+
+output "alarms_topic_arn" {
+  description = "ARN of the SNS topic that receives every CloudWatch alarm notification."
+  value       = aws_sns_topic.sns_topic_alarms.arn
+}

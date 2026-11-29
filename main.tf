@@ -33,6 +33,25 @@ locals {
     for model in data.aws_bedrock_foundation_models.text_models.model_summaries :
     model.model_id if model.model_name == var.invoice_matcher_model_name && length(split(":", model.model_id)) <= 2
   ])
+
+  alarm_lambda_function_names = {
+    gatekeeper       = aws_lambda_function.lambda_function_gatekeeper.function_name
+    dispatcher       = aws_lambda_function.lambda_function_dispatcher.function_name
+    read-invoice     = aws_lambda_function.lambda_function_read_invoice.function_name
+    find-open-orders = aws_lambda_function.lambda_function_find_open_orders.function_name
+    propose-match    = aws_lambda_function.lambda_function_propose_match.function_name
+    decision         = aws_lambda_function.lambda_function_decision.function_name
+    review-notifier  = aws_lambda_function.lambda_function_review_notifier.function_name
+    orders-api       = aws_lambda_function.lambda_function_orders_api.function_name
+    create-order     = aws_lambda_function.lambda_function_create_order.function_name
+    invoice-xml      = aws_lambda_function.lambda_function_invoice_xml.function_name
+  }
+
+  alarm_event_rule_names = {
+    new-invoice    = aws_cloudwatch_event_rule.cloudwatch_event_rule_new_invoice.name
+    match-proposed = aws_cloudwatch_event_rule.cloudwatch_event_rule_match_proposed.name
+    needs-review   = aws_cloudwatch_event_rule.cloudwatch_event_rule_needs_review.name
+  }
 }
 
 resource "aws_s3_bucket" "spa_s3_bucket" {
@@ -1468,4 +1487,139 @@ resource "aws_ssm_parameter" "ssm_parameter_orders_page_config" {
     redirectUri = local.orders_page_url
     logoutUri   = local.orders_page_url
   })
+}
+
+resource "aws_sns_topic" "sns_topic_alarms" {
+  name = "tally-alarms"
+}
+
+resource "aws_sns_topic_policy" "sns_topic_policy_alarms" {
+  arn    = aws_sns_topic.sns_topic_alarms.arn
+  policy = data.aws_iam_policy_document.alarms_topic_policy.json
+}
+
+resource "aws_sns_topic_subscription" "sns_topic_subscription_alarms_email" {
+  topic_arn = aws_sns_topic.sns_topic_alarms.arn
+  protocol  = "email"
+  endpoint  = var.alarm_email
+}
+
+resource "aws_cloudwatch_metric_alarm" "cloudwatch_metric_alarm_failed_events_visible" {
+  alarm_name          = "tally-failed-events-visible"
+  alarm_description   = "At least one event is waiting in the failed-events queue. See docs/runbooks/failed-events.md."
+  namespace           = "AWS/SQS"
+  metric_name         = "ApproximateNumberOfMessagesVisible"
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.sns_topic_alarms.arn]
+  ok_actions          = [aws_sns_topic.sns_topic_alarms.arn]
+
+  dimensions = {
+    QueueName = aws_sqs_queue.sqs_queue_failed_events.name
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "cloudwatch_metric_alarm_failed_events_age" {
+  alarm_name          = "tally-failed-events-age"
+  alarm_description   = "The oldest event in the failed-events queue has waited more than one hour. See docs/runbooks/failed-events.md."
+  namespace           = "AWS/SQS"
+  metric_name         = "ApproximateAgeOfOldestMessage"
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 1
+  threshold           = 3600
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.sns_topic_alarms.arn]
+  ok_actions          = [aws_sns_topic.sns_topic_alarms.arn]
+
+  dimensions = {
+    QueueName = aws_sqs_queue.sqs_queue_failed_events.name
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "cloudwatch_metric_alarm_lambda_errors" {
+  for_each = local.alarm_lambda_function_names
+
+  alarm_name          = "tally-${each.key}-errors"
+  alarm_description   = "The ${each.value} Lambda function returned at least one error. See docs/runbooks/failed-events.md."
+  namespace           = "AWS/Lambda"
+  metric_name         = "Errors"
+  statistic           = "Sum"
+  period              = 60
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.sns_topic_alarms.arn]
+  ok_actions          = [aws_sns_topic.sns_topic_alarms.arn]
+
+  dimensions = {
+    FunctionName = each.value
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "cloudwatch_metric_alarm_invoices_stream_pipe_failed" {
+  alarm_name          = "tally-invoices-stream-pipe-failed"
+  alarm_description   = "The invoices stream pipe failed to publish at least one record to the event bus. See docs/runbooks/failed-events.md."
+  namespace           = "AWS/EventBridge/Pipes"
+  metric_name         = "ExecutionFailed"
+  statistic           = "Sum"
+  period              = 60
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.sns_topic_alarms.arn]
+  ok_actions          = [aws_sns_topic.sns_topic_alarms.arn]
+
+  dimensions = {
+    PipeName = aws_pipes_pipe.pipes_pipe_invoices_stream.name
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "cloudwatch_metric_alarm_event_rule_failed_invocations" {
+  for_each = local.alarm_event_rule_names
+
+  alarm_name          = "tally-${each.key}-rule-failed-invocations"
+  alarm_description   = "The ${each.value} rule failed to deliver at least one event to its target. See docs/runbooks/failed-events.md."
+  namespace           = "AWS/Events"
+  metric_name         = "FailedInvocations"
+  statistic           = "Sum"
+  period              = 60
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.sns_topic_alarms.arn]
+  ok_actions          = [aws_sns_topic.sns_topic_alarms.arn]
+
+  dimensions = {
+    EventBusName = aws_cloudwatch_event_bus.cloudwatch_event_bus_invoice_events.name
+    RuleName     = each.value
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "cloudwatch_metric_alarm_orders_api_5xx" {
+  alarm_name          = "tally-orders-api-5xx"
+  alarm_description   = "The orders HTTP API returned at least one server error. See docs/runbooks/failed-events.md."
+  namespace           = "AWS/ApiGateway"
+  metric_name         = "5xx"
+  statistic           = "Sum"
+  period              = 60
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.sns_topic_alarms.arn]
+  ok_actions          = [aws_sns_topic.sns_topic_alarms.arn]
+
+  dimensions = {
+    ApiId = aws_apigatewayv2_api.apigatewayv2_api_orders.id
+    Stage = aws_apigatewayv2_stage.apigatewayv2_stage_orders_default.name
+  }
 }

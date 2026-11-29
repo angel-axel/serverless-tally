@@ -479,3 +479,13 @@ variable "invoice_xml_max_bytes" {
     error_message = "The size limit must be between 1 KB and 5 MB, below the Lambda response limit."
   }
 }
+
+variable "alarm_email" {
+  description = "Email address subscribed to the alarms SNS topic. It receives a notification when an alarm enters ALARM and when it returns to OK. AWS sends a confirmation email after the first apply; notifications start only after the subscription is confirmed."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.alarm_email))
+    error_message = "The alarm email must be a valid email address."
+  }
+}
